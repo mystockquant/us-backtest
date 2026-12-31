@@ -1,0 +1,43 @@
+name: Update market data (monthly)
+
+# 매월 2일 08:00 KST = 매월 1일 23:00 UTC — 직전 달 마지막 거래일 종가가 확정된 뒤 1회 실행
+# (UTC 1일 장중 봉은 스크립트가 미완성 봉으로 자동 제외하므로 직전 달 월말 종가로 마감된다)
+on:
+  schedule:
+    - cron: '0 23 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Update data.json from Yahoo Finance
+        run: python3 scripts/update_data.py
+
+      - name: Commit and push if changed
+        run: |
+          if git diff --quiet -- data.json; then
+            echo "data.json unchanged - nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git commit -m "chore(data): auto-update monthly market data ($(date -u +%Y-%m)) [skip ci]"
+          git push
